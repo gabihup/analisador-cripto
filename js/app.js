@@ -151,22 +151,135 @@ function rankingVentana(historial, horas, ahora) {
   return {ranking: ordenado.slice(0, 15), fotos: fotos.length};
 }
 
+function rankingFranja(historial, deHoras, hastaHoras, ahora) {
+  // Franja exclusiva: solo fotos con edad entre deHoras y hastaHoras.
+  // Cada foto cuenta en una sola franja, así las columnas muestran
+  // cambio en vez de repetir el mismo ranking.
+  const tsMin = ahora - hastaHoras * 3600;
+  const tsMax = deHoras === 0 ? ahora + 3600 : ahora - deHoras * 3600;
+  const fotos = historial.filter(s => s.ts >= tsMin && s.ts < tsMax);
+  const puntos = {};
+  for (const foto of fotos) {
+    foto.monedas.slice(0, 15).forEach((moneda, i) => {
+      const reg = puntos[moneda.id] || (puntos[moneda.id] = {
+        id: moneda.id, nombre: moneda.nombre, simbolo: moneda.simbolo,
+        thumb: moneda.thumb, rank: moneda.rank, precio: moneda.precio,
+        var24: moneda.var24, puntos: 0, apariciones: 0});
+      reg.puntos += 16 - (i + 1);
+      reg.apariciones += 1;
+      Object.assign(reg, {nombre: moneda.nombre, simbolo: moneda.simbolo,
+        thumb: moneda.thumb, rank: moneda.rank, precio: moneda.precio,
+        var24: moneda.var24});
+    });
+  }
+  const ordenado = Object.values(puntos).sort((a, b) =>
+    b.puntos - a.puntos || b.apariciones - a.apariciones ||
+    a.nombre.localeCompare(b.nombre));
+  ordenado.forEach((reg, i) => reg.posicion = i + 1);
+  return {ranking: ordenado.slice(0, 15), fotos: fotos.length};
+}
+
+let modoVentanas = "franjas";  // "franjas" (cambio) | "acumulado"
+let ultimoHistorial = null;
+let ultimaProvisional = false;
+
+const TITULOS_FRANJA = ["Últimas 4 h", "De 4 a 8 h atrás",
+                        "De 8 a 16 h atrás", "De 16 a 24 h atrás"];
+
+function selloMovimiento(posicion, posicionAnterior) {
+  if (posicionAnterior == null) return "";
+  if (posicionAnterior === 0)
+    return ' <span class="mov mov-nova" title="No estaba en el ranking de la franja anterior">★ nueva</span>';
+  const delta = posicionAnterior - posicion;
+  if (delta > 0)
+    return ` <span class="mov mov-sobe" title="Subió ${delta} posición(es) vs la franja anterior">▲ subiendo +${delta}</span>`;
+  if (delta < 0)
+    return ` <span class="mov mov-cai" title="Bajó ${-delta} posición(es) vs la franja anterior">▼ enfriándose −${-delta}</span>`;
+  return ' <span class="mov mov-igual" title="Misma posición que en la franja anterior">= se mantiene</span>';
+}
+
 function dibujarVentanas(historial, fotoProvisional = false) {
+  ultimoHistorial = historial;
+  ultimaProvisional = fotoProvisional;
   const ahora = Date.now() / 1000;
   const inicio = historial.length ? historial[0].ts : ahora;
+  document.getElementById("historico-info").textContent = historial.length
+    ? `Historial compartido desde ${new Date(inicio * 1000).toLocaleString("es-ES")} · ` +
+      `${historial.length} foto(s), 1 cada 5 minutos automática` +
+      (fotoProvisional ? `, incluyendo la foto actual provisional de tu navegador (no se guarda para otros visitantes)` : ``) +
+      `. El botón Actualizar busca el trending fresco y recalcula al momento. ` +
+      (modoVentanas === "franjas"
+        ? `Cada columna es una franja exclusiva de tiempo: cada foto cuenta en una sola columna, así se ve qué está entrando, subiendo o enfriándose. Una franja sin historial aún muestra espera honesta, sin repetir el ranking de las demás.`
+        : `Modo acumulado: cada columna suma todo hasta esa hora (la de 24h contiene a la de 16h, que contiene a la de 8h...). Con historial corto salen iguales — por eso el modo por defecto es franjas.`)
+    : "Historial aún vacío: la primera foto automática llega en menos de 5 minutos.";
+  for (const modo of ["franjas", "acumulado"]) {
+    const btn = document.getElementById("modo-" + modo);
+    if (btn) btn.classList.toggle("ativo", modoVentanas === modo);
+  }
+
+  const itemHtml = (m, extra, pico) => {
+    const meme = MEMECOINS.includes(m.id) ? ' <span class="selo-meme">memecoin</span>' : "";
+    return `<li class="${pico ? "no-pico" : ""}">
+        <span class="jpos">${m.posicion}.</span>
+        <img src="${m.thumb || ""}" alt="" loading="lazy">
+        <span class="jnome">${m.nombre} <span class="simbolo">${m.simbolo}</span>${meme}${extra}</span>
+        <span class="jpreco">${fmtUSD(m.precio)} <span class="${clase(m.var24)}">${pct(m.var24)}</span></span>
+        <span class="jpontos">${m.puntos} pts · ${m.apariciones}x · rank #${m.rank ?? "—"} ·
+          <a href="https://www.coingecko.com/es/monedas/${m.id}" target="_blank" rel="noopener">ficha ↗</a></span>
+      </li>`;
+  };
+
+  if (modoVentanas === "franjas") {
+    const franjas = [[0, 4], [4, 8], [8, 16], [16, 24]].map(([de, hasta]) => {
+      const r = rankingFranja(historial, de, hasta, ahora);
+      return {...r, de, hasta,
+        completa: inicio <= ahora - hasta * 3600 + 300};
+    });
+    const posicionEn = franjas.map(f => {
+      const mapa = {};
+      for (const m of f.ranking) mapa[m.id] = m.posicion;
+      return mapa;
+    });
+    const siguiendo = id => {
+      if (!franjas[1].completa) return false;
+      const p0 = posicionEn[0][id], p1 = posicionEn[1][id];
+      return p0 && p1 && p0 <= 10 && p1 <= 10 && p0 <= p1 &&
+             (posicionEn[2][id] || posicionEn[3][id]);
+    };
+    document.getElementById("ventanas").innerHTML = franjas.map((f, i) => {
+      const anterior = franjas[i + 1];
+      const anteriorTieneDatos = anterior && anterior.fotos > 0;
+      let estado, cuerpo;
+      if (!f.fotos) {
+        estado = `<span class="janela-acumulando">⏳ aún sin datos de esta franja</span>`;
+        cuerpo = `<p class="janela-vazia">⏳ Aún sin datos de esta franja — empieza a llenarse cuando el historial supere las ${f.de} h. No repetimos aquí el ranking de las demás franjas.</p>`;
+      } else {
+        estado = f.completa
+          ? `<span class="janela-ok">${f.fotos} foto(s) en esta franja</span>`
+          : `<span class="janela-acumulando">⏳ franja parcial (${f.fotos} foto(s); el historial aún no cubre toda la franja)</span>`;
+        cuerpo = `<ol class="jlista">${f.ranking.map(m => {
+          const pico = siguiendo(m.id);
+          const selloPico = pico
+            ? ' <span class="selo-pico" title="Fuerte en las franjas recientes y presente en las más antiguas">siguiendo el pico</span>' : "";
+          const mov = anteriorTieneDatos
+            ? selloMovimiento(m.posicion, posicionEn[i + 1][m.id] ?? 0) : "";
+          return itemHtml(m, mov + selloPico, pico);
+        }).join("")}</ol>`;
+      }
+      return `<article class="cartao janela">
+      <h3>${TITULOS_FRANJA[i]}</h3><p class="janela-estado">${estado}</p>${cuerpo}
+    </article>`;
+    }).join("");
+    return;
+  }
+
+  // Modo acumulado (ventanas cumulativas originales)
   const ventanas = {};
   for (const horas of [4, 8, 16, 24]) {
     const r = rankingVentana(historial, horas, ahora);
     ventanas[horas] = {...r,
       completa: (ahora - inicio) >= horas * 3600 - 600};
   }
-  document.getElementById("historico-info").textContent = historial.length
-    ? `Historial compartido desde ${new Date(inicio * 1000).toLocaleString("es-ES")} · ` +
-      `${historial.length} foto(s), 1 cada 5 minutos automática` +
-      (fotoProvisional ? `, incluyendo la foto actual provisional de tu navegador (no se guarda para otros visitantes)` : ``) +
-      `. El botón Actualizar busca el trending fresco y recalcula las ventanas al momento. ` +
-      `Ventana marcada «acumulando historial» aún no cubre todo el periodo — su ranking es provisional.`
-    : "Historial aún vacío: la primera foto automática llega en menos de 5 minutos.";
   const posicionEn = {};
   for (const horas of [4, 8, 16, 24]) {
     posicionEn[horas] = {};
@@ -185,23 +298,24 @@ function dibujarVentanas(historial, fotoProvisional = false) {
       ? `<span class="janela-ok">${v.fotos} foto(s) en la ventana</span>`
       : `<span class="janela-acumulando">⏳ acumulando historial (${v.fotos} foto(s) hasta ahora)</span>`;
     const itens = v.ranking.map(m => {
-      const meme = MEMECOINS.includes(m.id) ? ' <span class="selo-meme">memecoin</span>' : "";
-      const pico = siguiendo(m.id)
+      const pico = siguiendo(m.id);
+      const selloPico = pico
         ? ' <span class="selo-pico" title="Fuerte de 4h a 8h y presente en las ventanas mayores">siguiendo el pico</span>' : "";
-      return `<li class="${siguiendo(m.id) ? "no-pico" : ""}">
-        <span class="jpos">${m.posicion}.</span>
-        <img src="${m.thumb || ""}" alt="" loading="lazy">
-        <span class="jnome">${m.nombre} <span class="simbolo">${m.simbolo}</span>${meme}${pico}</span>
-        <span class="jpreco">${fmtUSD(m.precio)} <span class="${clase(m.var24)}">${pct(m.var24)}</span></span>
-        <span class="jpontos">${m.puntos} pts · ${m.apariciones}x · rank #${m.rank ?? "—"} ·
-          <a href="https://www.coingecko.com/es/monedas/${m.id}" target="_blank" rel="noopener">ficha ↗</a></span>
-      </li>`;
+      return itemHtml(m, selloPico, pico);
     }).join("");
     return `<article class="cartao janela">
-      <h3>Últimas ${horas}h</h3><p class="janela-estado">${estado}</p>
+      <h3>Últimas ${horas}h (acumulado)</h3><p class="janela-estado">${estado}</p>
       <ol class="jlista">${itens || '<li class="erro">Sin registros todavía.</li>'}</ol>
     </article>`;
   }).join("");
+}
+
+for (const modo of ["franjas", "acumulado"]) {
+  const btn = document.getElementById("modo-" + modo);
+  if (btn) btn.addEventListener("click", () => {
+    modoVentanas = modo;
+    if (ultimoHistorial) dibujarVentanas(ultimoHistorial, ultimaProvisional);
+  });
 }
 
 /* ---------- carga + autoactualización cada 2 minutos ---------- */

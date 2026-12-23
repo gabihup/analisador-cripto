@@ -29,9 +29,13 @@
   </section>
 
   <section>
-    <h2>🔥 Más buscadas por ventana: 4h · 8h · 16h · 24h</h2>
-    <p class="nota"><strong>Metodología:</strong> CoinGecko solo entrega el ranking «trending» de 24h, sin historial. Por eso este analizador guarda una foto del ranking cada 5 minutos (automático, en el propio repositorio) — y el botón Actualizar busca el trending fresco y recalcula las ventanas al momento, sin esperar la próxima foto y monta los rankings de 4h, 8h, 16h y 24h desde esas fotos: cada aparición puntúa según la posición (el 1.º vale más). <strong>La idea:</strong> una moneda fuerte en la ventana de 4h que sigue fuerte en la de 8h está «siguiendo el pico» — candidata a observar en la ventana de 8h→24h. Una que solo aparece en la de 24h ya se enfrió. Es un indicador de interés (lo que la gente busca/comenta), no una medición de menciones sociales. Las memecoins aparecen destacadas.</p>
+    <h2>🔥 Más buscadas por franja de tiempo</h2>
+    <p class="nota"><strong>Metodología:</strong> CoinGecko solo entrega el ranking «trending» de 24h, sin historial. Por eso este analizador guarda una foto del ranking cada 5 minutos (automático, en el propio repositorio) — y el botón Actualizar busca el trending fresco y recalcula al momento. Las columnas son <strong>franjas exclusivas</strong>: últimas 4 h, de 4 a 8 h atrás, de 8 a 16 h atrás y de 16 a 24 h atrás. Cada foto cuenta en una sola franja, así se ve el cambio: <strong>★ nueva</strong> = acaba de entrar, <strong>▲ subiendo</strong> = ganó posiciones vs la franja anterior, <strong>▼ enfriándose</strong> = perdió posiciones. Una moneda fuerte en las franjas recientes y presente en las antiguas está «siguiendo el pico». Antes las columnas eran acumuladas (la de 24h contenía a todas las demás) y con historial corto salían todas iguales — ese modo sigue en el botón «Acumulado». Es un indicador de interés (lo que la gente busca/comenta), no una medición de menciones sociales. Las memecoins aparecen destacadas.</p>
     <p class="nota" id="historico-info">Historial: cargando…</p>
+    <div class="modo-janelas">
+      <button id="modo-franjas" type="button" class="ativo">Franjas (cambio)</button>
+      <button id="modo-acumulado" type="button">Acumulado</button>
+    </div>
     <div id="ventanas" class="janelas"><p class="carregando">Buscando…</p></div>
   </section>
 

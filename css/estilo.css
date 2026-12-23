@@ -69,6 +69,13 @@ footer{color:var(--suave);font-size:.88rem;margin-top:36px}
 .jpontos{width:100%;color:var(--suave);font-size:.8rem}
 .selo-pico{background:rgba(46,230,107,.15);color:var(--verde);border:1px solid var(--verde);
   border-radius:999px;padding:1px 8px;font-size:.74rem;font-weight:700}
-.cuenta{color:var(--neon);font-size:.9rem}
-.aviso-api{background:#2a1a05;border:1px solid var(--amarelo);color:#fde68a;border-radius:12px;padding:10px 14px}
-button:disabled{opacity:.5;cursor:wait}
+
+.modo-janelas{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.modo-janelas button{font-size:.9rem;padding:6px 14px;opacity:.65}
+.modo-janelas button.ativo{opacity:1;background:#16304d;box-shadow:0 0 10px rgba(34,211,238,.35)}
+.mov{border-radius:999px;padding:1px 8px;font-size:.74rem;font-weight:700;border:1px solid}
+.mov-sobe{color:var(--verde);border-color:var(--verde);background:rgba(46,230,107,.12)}
+.mov-cai{color:var(--vermelho);border-color:var(--vermelho);background:rgba(255,77,109,.12)}
+.mov-nova{color:var(--amarelo);border-color:var(--amarelo);background:rgba(250,204,21,.12)}
+.mov-igual{color:var(--suave);border-color:var(--borda)}
+.janela-vazia{color:var(--suave);font-size:.9rem;line-height:1.45}
