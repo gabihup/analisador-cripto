@@ -1,0 +1,32 @@
+name: Historial trending (cada 30 min)
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: historico
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guardar foto del ranking trending
+        run: python3 scripts/coletar_historico.py
+      - name: Publicar historial actualizado
+        run: |
+          git config user.name "analisador-cripto-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add datos/historico.json
+          if git diff --cached --quiet; then
+            echo "Sin cambios en el historial."
+          else
+            git commit -m "Historial trending: snapshot automático"
+            git push
+          fi
