@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analizador Cripto · ORKIVA</title>
+<meta name="description" content="Top criptos, tendencia con todos los factores y ranking de las más buscadas en 4h, 8h, 16h y 24h. Datos reales de CoinGecko, se actualiza solo.">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<header>
+  <h1>📈 Analizador Cripto</h1>
+  <p class="sub">Top criptos + más buscadas en 4h/8h/16h/24h · datos reales de CoinGecko · una herramienta de <strong>ORKIVA</strong></p>
+  <div class="barra">
+    <span id="actualizado">Cargando…</span>
+    <span id="cuenta-atras" class="cuenta"></span>
+    <button id="btn-actualizar" type="button">↻ Actualizar ahora</button>
+  </div>
+  <p id="aviso-api" class="aviso-api" hidden></p>
+  <div id="resumen" class="resumo"></div>
+  <p class="aviso">⚠️ <strong>Información, no es recomendación de inversión. Nadie debe gastar dinero que no puede perder.</strong> Cripto y memecoins son muy volátiles — las memecoins de hype son las más arriesgadas y puedes perderlo todo.</p>
+</header>
+
+<main>
+  <section>
+    <h2>🏆 Top 15 más compradas (capitalización)</h2>
+    <p class="nota">«Ayer ≈» se calcula desde la variación de 24h. Tendencia por puntuación transparente (−8 a +8) combinando 1h, 24h, 7d, 30d, gráfico de 7 días y volumen — toca una moneda para ver su ficha completa. Los precios se buscan solos cada 2 minutos en tu navegador.</p>
+    <div id="top" class="lista"><p class="carregando">Buscando precios…</p></div>
+  </section>
+
+  <section>
+    <h2>🔥 Más buscadas por ventana: 4h · 8h · 16h · 24h</h2>
+    <p class="nota"><strong>Metodología:</strong> CoinGecko solo entrega el ranking «trending» de 24h, sin historial. Por eso este analizador guarda una foto del ranking cada 30 minutos (automático, en el propio repositorio) y monta los rankings de 4h, 8h, 16h y 24h desde esas fotos: cada aparición puntúa según la posición (el 1.º vale más). <strong>La idea:</strong> una moneda fuerte en la ventana de 4h que sigue fuerte en la de 8h está «siguiendo el pico» — candidata a observar en la ventana de 8h→24h. Una que solo aparece en la de 24h ya se enfrió. Es un indicador de interés (lo que la gente busca/comenta), no una medición de menciones sociales. Las memecoins aparecen destacadas.</p>
+    <p class="nota" id="historico-info">Historial: cargando…</p>
+    <div id="ventanas" class="janelas"><p class="carregando">Buscando…</p></div>
+  </section>
+
+  <section>
+    <h2>🎮 Hype / memecoins en observación</h2>
+    <article class="cartao perigo">
+      <h3>GTA 6 / DacityCoin (DCTY) <span class="selo-risco">NO OFICIAL — RIESGO ALTO</span></h3>
+      <p><strong>No existe criptomoneda oficial del GTA 6.</strong> En el juego la moneda es una sátira de la historia; Rockstar/Take-Two no ha lanzado ningún token. Los tokens reales con nombre GTA/Dacity son memecoins creadas por fans, sin relación con el juego — se contaron más de 20 mil tokens con nombre GTA solo en la red Solana, miles marcados como estafa, sospechosos o spam.</p>
+      <ul>
+        <li><strong>Dónde se negocia:</strong> en exchanges descentralizadas (DEX) de Solana — sin ninguna protección y lleno de copias falsas. Sin enlace de compra aquí a propósito.</li>
+        <li><strong>Minería:</strong> no se mina (token de la red Solana, oferta creada de una vez).</li>
+        <li><strong>Historial real:</strong> techo de ≈ US$ 0,0043 el 22/11/2026 y caída de más del 90% después; quien entró pronto y salió en el pico ganó, quien aguantó perdió casi todo.</li>
+        <li><strong>Regla de oro:</strong> nunca conectes tu cartera a una web que promete recompensa del GTA — es estafa.</li>
+      </ul>
+      <p class="fontes">Fuentes: <a href="https://news.dropstab.com/fr/research/gta-6-crypto-coin" target="_blank" rel="noopener">DropsTab</a> · <a href="https://gtanswers.com/pt/guides/stock-market-crypto-casino-businesses-guide/" target="_blank" rel="noopener">GTAnswers</a></p>
+    </article>
+  </section>
+</main>
+
+<footer>
+  <p>Fuente de precios: API pública de CoinGecko, buscada por tu navegador cada 2 minutos. Historial de ventanas: foto automática cada 30 minutos guardada en este repositorio. Herramienta gratuita de ORKIVA — 100 misiones gratis en <a href="https://gabihup.github.io/orkiva/">gabihup.github.io/orkiva</a>.</p>
+</footer>
+
+<script src="js/app.js"></script>
+</body>
+</html>

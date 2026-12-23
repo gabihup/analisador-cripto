@@ -1,0 +1,267 @@
+"use strict";
+/* Analizador Cripto · ORKIVA — versión pública (GitHub Pages).
+   Precios: API pública de CoinGecko buscada por el navegador del
+   visitante al abrir y cada 2 minutos. Ventanas 4/8/16/24h: fotos
+   del ranking trending guardadas cada 30 min en datos/historico.json
+   por GitHub Actions. Sin claves, sin servidor, sin coste. */
+
+const URL_MERCADOS = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd" +
+  "&order=market_cap_desc&per_page=15&page=1&sparkline=true" +
+  "&price_change_percentage=1h,24h,7d,30d";
+const INTERVALO_SEGUNDOS = 120;
+
+const MEMECOINS = ["dogecoin","shiba-inu","pepe","dogwifcoin","bonk","floki","popcat","brett","mog-coin","turbo","neiro","goatseus-maximus","fartcoin","pudgy-penguins","official-trump","melania-meme"];
+const MINABLES = {bitcoin:1, litecoin:1, dogecoin:1, "ethereum-classic":1, kaspa:1, monero:1, ravencoin:1, zcash:1, dash:1, "bitcoin-cash":1};
+const REDES = {bitcoin:"red propia (Bitcoin)", ethereum:"red propia (Ethereum)", solana:"red propia (Solana)",
+  ripple:"red propia (XRP Ledger)", cardano:"red propia (Cardano)", dogecoin:"red propia (Dogecoin)",
+  tron:"red propia (Tron)", "avalanche-2":"red propia (Avalanche)", chainlink:"token en la red Ethereum",
+  polkadot:"red propia (Polkadot)", "shiba-inu":"token en la red Ethereum", pepe:"token en la red Ethereum",
+  "wrapped-bitcoin":"token en la red Ethereum (respaldado en BTC)", "staked-ether":"token en la red Ethereum",
+  tether:"stablecoin (Ethereum, Tron y otras)", "usd-coin":"stablecoin (Ethereum, Solana y otras)"};
+const QUE_ES = {bitcoin:"la primera y mayor criptomoneda, reserva de valor digital.",
+  ethereum:"plataforma de contratos inteligentes donde corren miles de aplicaciones.",
+  tether:"stablecoin ligada al dólar (1 USDT ≈ 1 US$).",
+  "usd-coin":"stablecoin ligada al dólar (1 USDC ≈ 1 US$).",
+  solana:"red rápida y barata, muy usada por memecoins.",
+  dogecoin:"memecoin original del perro Shiba; nació como broma y se hizo grande.",
+  "shiba-inu":"memecoin en la red Ethereum, rival de Dogecoin."};
+
+const fmtUSD = v => v == null ? "—" : "US$ " + Number(v).toLocaleString("en-US",
+  {minimumFractionDigits: v < 1 ? 4 : 2, maximumFractionDigits: v < 0.01 ? 6 : v < 1 ? 4 : 2});
+const fmtGrande = v => v == null ? "—" : "US$ " + Intl.NumberFormat("en-US",
+  {notation:"compact", maximumFractionDigits:2}).format(v);
+const pct = v => v == null ? "—" : (v >= 0 ? "▲ +" : "▼ ") + v.toFixed(2) + "%";
+const clase = v => v == null ? "" : v >= 0 ? "sobe" : "cai";
+
+function tendencia(m) {
+  let puntos = 0; const factores = [];
+  const suma = (valor, peso, etiqueta) => {
+    if (valor == null) return;
+    const p = Math.sign(valor) * peso;
+    puntos += p;
+    factores.push(`${etiqueta} ${valor >= 0 ? "+" : ""}${valor.toFixed(1)}% (${p >= 0 ? "+" : ""}${p})`);
+  };
+  suma(m.price_change_percentage_1h_in_currency, 1, "1h");
+  suma(m.price_change_percentage_24h_in_currency, 2, "24h");
+  suma(m.price_change_percentage_7d_in_currency, 2, "7d");
+  suma(m.price_change_percentage_30d_in_currency, 1.5, "30d");
+  const precios = (m.sparkline_in_7d || {}).price || [];
+  if (precios.length > 10) {
+    const medio = precios[Math.floor(precios.length / 2)], fin = precios[precios.length - 1];
+    const mom = medio ? ((fin - medio) / medio) * 100 : 0;
+    const p = Math.sign(mom) * 1; puntos += p;
+    factores.push(`gráfico 7d ${mom >= 0 ? "subiendo" : "bajando"} (${p >= 0 ? "+" : ""}${p})`);
+  }
+  if (m.market_cap && m.total_volume) {
+    const giro = m.total_volume / m.market_cap;
+    const p = giro > 0.05 ? 0.5 : giro < 0.01 ? -0.5 : 0;
+    puntos += p;
+    factores.push(`volumen ${giro > 0.05 ? "fuerte" : giro < 0.01 ? "débil" : "normal"} (${p >= 0 ? "+" : ""}${p})`);
+  }
+  const etiqueta = puntos >= 2 ? ["Tendencia alcista", "alta"]
+               : puntos <= -2 ? ["Tendencia bajista", "baixa"]
+               : ["Indefinida / lateral", "lateral"];
+  return {puntos: Math.round(puntos * 10) / 10, etiqueta: etiqueta[0], css: etiqueta[1], factores};
+}
+
+function dibujarSpark(canvas, precios) {
+  if (!canvas || !precios || precios.length < 2) return;
+  const ctx = canvas.getContext("2d"), w = canvas.width, h = canvas.height;
+  const min = Math.min(...precios), max = Math.max(...precios), rango = (max - min) || 1;
+  ctx.beginPath();
+  precios.forEach((p, i) => {
+    const x = (i / (precios.length - 1)) * (w - 4) + 2;
+    const y = h - 3 - ((p - min) / rango) * (h - 6);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  ctx.strokeStyle = precios[precios.length - 1] >= precios[0] ? "#2ee66b" : "#ff4d6d";
+  ctx.lineWidth = 2; ctx.stroke();
+}
+
+function ficha(m) {
+  const minable = MINABLES[m.id];
+  const red = REDES[m.id] || "ver ficha en CoinGecko";
+  const donde = m.market_cap_rank && m.market_cap_rank <= 50
+    ? "exchanges grandes (Binance, Coinbase, Kraken y similares) — comprar y vender en el mismo sitio"
+    : "ver mercados en la ficha de CoinGecko; las monedas pequeñas suelen negociarse en DEX";
+  return `<div class="ficha">
+    <strong>Ficha de la moneda</strong>
+    <ul>
+      <li><strong>Qué es:</strong> ${QUE_ES[m.id] || "criptomoneda listada en CoinGecko; descripción completa en la ficha oficial."}</li>
+      <li><strong>Red:</strong> ${red}.</li>
+      <li><strong>Minería:</strong> ${minable ? "sí, se puede minar (prueba de trabajo) — hoy exige equipo propio y energía barata." : "no se mina (la oferta la crea/emite la red o el proyecto)."}</li>
+      <li><strong>Dónde comprar/vender:</strong> ${donde}.</li>
+      <li><strong>Capitalización:</strong> ${fmtGrande(m.market_cap)} · <strong>Volumen 24h:</strong> ${fmtGrande(m.total_volume)} · <strong>Rank:</strong> #${m.market_cap_rank ?? "—"}</li>
+      <li><strong>Techo histórico (ATH):</strong> ${fmtUSD(m.ath)} (${pct(m.ath_change_percentage)} desde el techo)</li>
+      <li><a href="https://www.coingecko.com/es/monedas/${m.id}" target="_blank" rel="noopener">Ficha completa en CoinGecko ↗</a></li>
+    </ul></div>`;
+}
+
+function tarjetaMoneda(m) {
+  const t = tendencia(m);
+  const ayer = m.current_price && m.price_change_percentage_24h_in_currency != null
+    ? m.current_price / (1 + m.price_change_percentage_24h_in_currency / 100) : null;
+  const meme = MEMECOINS.includes(m.id) ? ' <span class="selo-meme">memecoin</span>' : "";
+  return `<article class="cartao moeda" data-id="${m.id}">
+    <div class="linha1">
+      <img src="${m.image}" alt="" loading="lazy">
+      <span class="nome">#${m.market_cap_rank ?? "—"} ${m.name}</span>
+      <span class="simbolo">${m.symbol}</span>${meme}
+      <span class="preco">${fmtUSD(m.current_price)}</span>
+      <span class="ontem">ayer ≈ ${fmtUSD(ayer)} · volumen 24h ${fmtGrande(m.total_volume)}</span>
+    </div>
+    <div class="variacoes">
+      <span class="var ${clase(m.price_change_percentage_1h_in_currency)}">1h ${pct(m.price_change_percentage_1h_in_currency)}</span>
+      <span class="var ${clase(m.price_change_percentage_24h_in_currency)}">24h ${pct(m.price_change_percentage_24h_in_currency)}</span>
+      <span class="var ${clase(m.price_change_percentage_7d_in_currency)}">7d ${pct(m.price_change_percentage_7d_in_currency)}</span>
+      <span class="var ${clase(m.price_change_percentage_30d_in_currency)}">30d ${pct(m.price_change_percentage_30d_in_currency)}</span>
+      <canvas class="spark" width="130" height="36"></canvas>
+    </div>
+    <div class="tendencia"><span class="selo ${t.css}">${t.etiqueta}</span> puntuación ${t.puntos > 0 ? "+" : ""}${t.puntos}/8
+      <div class="fatores">${t.factores.join(" · ")}</div>
+    </div>
+    ${ficha(m)}
+  </article>`;
+}
+
+/* ---------- ventanas 4/8/16/24h desde el historial compartido ---------- */
+
+function rankingVentana(historial, horas, ahora) {
+  const limite = ahora - horas * 3600;
+  const fotos = historial.filter(s => s.ts >= limite);
+  const puntos = {};
+  for (const foto of fotos) {
+    foto.monedas.slice(0, 15).forEach((moneda, i) => {
+      const reg = puntos[moneda.id] || (puntos[moneda.id] = {
+        id: moneda.id, nombre: moneda.nombre, simbolo: moneda.simbolo,
+        thumb: moneda.thumb, rank: moneda.rank, precio: moneda.precio,
+        var24: moneda.var24, puntos: 0, apariciones: 0});
+      reg.puntos += 16 - (i + 1);
+      reg.apariciones += 1;
+      Object.assign(reg, {nombre: moneda.nombre, simbolo: moneda.simbolo,
+        thumb: moneda.thumb, rank: moneda.rank, precio: moneda.precio,
+        var24: moneda.var24});
+    });
+  }
+  const ordenado = Object.values(puntos).sort((a, b) =>
+    b.puntos - a.puntos || b.apariciones - a.apariciones ||
+    a.nombre.localeCompare(b.nombre));
+  ordenado.forEach((reg, i) => reg.posicion = i + 1);
+  return {ranking: ordenado.slice(0, 15), fotos: fotos.length};
+}
+
+function dibujarVentanas(historial) {
+  const ahora = Date.now() / 1000;
+  const inicio = historial.length ? historial[0].ts : ahora;
+  const ventanas = {};
+  for (const horas of [4, 8, 16, 24]) {
+    const r = rankingVentana(historial, horas, ahora);
+    ventanas[horas] = {...r,
+      completa: (ahora - inicio) >= horas * 3600 - 1800};
+  }
+  document.getElementById("historico-info").textContent = historial.length
+    ? `Historial compartido desde ${new Date(inicio * 1000).toLocaleString("es-ES")} · ` +
+      `${historial.length} foto(s), 1 cada 30 minutos automática. ` +
+      `Ventana marcada «acumulando historial» aún no cubre todo el periodo — su ranking es provisional.`
+    : "Historial aún vacío: la primera foto automática llega en menos de 30 minutos.";
+  const posicionEn = {};
+  for (const horas of [4, 8, 16, 24]) {
+    posicionEn[horas] = {};
+    for (const m of ventanas[horas].ranking) posicionEn[horas][m.id] = m.posicion;
+  }
+  const suficiente = ventanas[4].completa && ventanas[8].completa;
+  const siguiendo = id => {
+    if (!suficiente) return false;
+    const p4 = posicionEn[4][id], p8 = posicionEn[8][id];
+    return p4 && p8 && p4 <= 10 && p8 <= 10 && p4 <= p8 &&
+           (posicionEn[16][id] || posicionEn[24][id]);
+  };
+  document.getElementById("ventanas").innerHTML = [4, 8, 16, 24].map(horas => {
+    const v = ventanas[horas];
+    const estado = v.completa
+      ? `<span class="janela-ok">${v.fotos} foto(s) en la ventana</span>`
+      : `<span class="janela-acumulando">⏳ acumulando historial (${v.fotos} foto(s) hasta ahora)</span>`;
+    const itens = v.ranking.map(m => {
+      const meme = MEMECOINS.includes(m.id) ? ' <span class="selo-meme">memecoin</span>' : "";
+      const pico = siguiendo(m.id)
+        ? ' <span class="selo-pico" title="Fuerte de 4h a 8h y presente en las ventanas mayores">siguiendo el pico</span>' : "";
+      return `<li class="${siguiendo(m.id) ? "no-pico" : ""}">
+        <span class="jpos">${m.posicion}.</span>
+        <img src="${m.thumb || ""}" alt="" loading="lazy">
+        <span class="jnome">${m.nombre} <span class="simbolo">${m.simbolo}</span>${meme}${pico}</span>
+        <span class="jpreco">${fmtUSD(m.precio)} <span class="${clase(m.var24)}">${pct(m.var24)}</span></span>
+        <span class="jpontos">${m.puntos} pts · ${m.apariciones}x · rank #${m.rank ?? "—"} ·
+          <a href="https://www.coingecko.com/es/monedas/${m.id}" target="_blank" rel="noopener">ficha ↗</a></span>
+      </li>`;
+    }).join("");
+    return `<article class="cartao janela">
+      <h3>Últimas ${horas}h</h3><p class="janela-estado">${estado}</p>
+      <ol class="jlista">${itens || '<li class="erro">Sin registros todavía.</li>'}</ol>
+    </article>`;
+  }).join("");
+}
+
+/* ---------- carga + autoactualización cada 2 minutos ---------- */
+
+let hayDatos = false;
+let segundosRestantes = INTERVALO_SEGUNDOS;
+
+async function cargar() {
+  const btn = document.getElementById("btn-actualizar");
+  btn.disabled = true;
+  try {
+    const resp = await fetch(URL_MERCADOS);
+    if (!resp.ok) throw new Error("CoinGecko respondió " + resp.status);
+    const top = await resp.json();
+    if (!Array.isArray(top) || !top.length) throw new Error("respuesta vacía");
+    document.getElementById("top").innerHTML = top.map(tarjetaMoneda).join("");
+    document.querySelectorAll("#top .moeda").forEach((el, i) => {
+      dibujarSpark(el.querySelector("canvas.spark"), (top[i].sparkline_in_7d || {}).price);
+      el.addEventListener("click", ev => {
+        if (ev.target.tagName !== "A") el.querySelector(".ficha").classList.toggle("aberta");
+      });
+    });
+    const subiendo = top.filter(m => (m.price_change_percentage_24h_in_currency || 0) >= 0);
+    const ordenado = [...top].sort((a, b) =>
+      (b.price_change_percentage_24h_in_currency || 0) - (a.price_change_percentage_24h_in_currency || 0));
+    document.getElementById("resumen").innerHTML =
+      `<span class="chip">🟢 Subiendo en 24h: <strong>${subiendo.length}</strong> de ${top.length}</span>
+       <span class="chip">🔴 Bajando: <strong>${top.length - subiendo.length}</strong></span>
+       <span class="chip">🚀 Mayor subida: <strong>${ordenado[0].name}</strong> <span class="sobe">${pct(ordenado[0].price_change_percentage_24h_in_currency)}</span></span>
+       <span class="chip">📉 Mayor caída: <strong>${ordenado[ordenado.length - 1].name}</strong> <span class="cai">${pct(ordenado[ordenado.length - 1].price_change_percentage_24h_in_currency)}</span></span>`;
+    hayDatos = true;
+    document.getElementById("aviso-api").hidden = true;
+    document.getElementById("actualizado").textContent =
+      "Actualizado a las " + new Date().toLocaleTimeString("es-ES") + " · fuente CoinGecko";
+  } catch (error) {
+    const aviso = document.getElementById("aviso-api");
+    aviso.hidden = false;
+    aviso.textContent = hayDatos
+      ? `⚠️ CoinGecko está limitando las consultas (${error.message}). Se quedan los últimos datos buenos y se reintenta solo en el próximo ciclo.`
+      : `⚠️ No pude buscar los precios ahora (${error.message}). La API gratuita tiene límite por IP: espera un minuto, se reintenta solo. Ningún número fue inventado.`;
+    if (!hayDatos) {
+      document.getElementById("top").innerHTML =
+        `<p class="erro">Sin datos todavía — reintentando automáticamente…</p>`;
+    }
+  } finally {
+    btn.disabled = false;
+    segundosRestantes = INTERVALO_SEGUNDOS;
+  }
+  // Historial compartido (cache-busting por minuto para ver fotos nuevas).
+  try {
+    const resp = await fetch("datos/historico.json?t=" + Math.floor(Date.now() / 60000));
+    if (resp.ok) dibujarVentanas(await resp.json());
+  } catch (e) { /* se reintenta en el próximo ciclo */ }
+}
+
+setInterval(() => {
+  segundosRestantes -= 1;
+  if (segundosRestantes <= 0) { cargar(); return; }
+  const mm = String(Math.floor(segundosRestantes / 60)).padStart(2, "0");
+  const ss = String(segundosRestantes % 60).padStart(2, "0");
+  document.getElementById("cuenta-atras").textContent =
+    `· se actualiza solo en ${mm}:${ss}`;
+}, 1000);
+
+document.getElementById("btn-actualizar").addEventListener("click", cargar);
+cargar();
