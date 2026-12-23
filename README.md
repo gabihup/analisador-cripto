@@ -15,10 +15,10 @@ en ventanas de **4h, 8h, 16h y 24h**.
   abrir y cada 2 minutos (cuenta atrás visible y botón de actualizar
   ahora). Si la API limita las consultas, se quedan los últimos
   datos buenos y se reintenta en el ciclo siguiente.
-- **Historial de ventanas cada 30 minutos:** CoinGecko solo da el
+- **Historial de ventanas cada 5 minutos:** CoinGecko solo da el
   ranking «trending» de 24h, sin historial. Un workflow de GitHub
   Actions (`.github/workflows/historico.yml`) guarda una foto del
-  ranking cada 30 minutos en `datos/historico.json` (retención 48 h)
+  ranking cada 5 minutos en `datos/historico.json` (retención 48 h)
   y la página monta los rankings de 4/8/16/24h desde esas fotos.
   Una moneda fuerte de 4h→8h y presente en 16/24h recibe el sello
   «siguiendo el pico» (solo cuando esas ventanas están completas;

@@ -2,13 +2,14 @@
 /* Analizador Cripto · ORKIVA — versión pública (GitHub Pages).
    Precios: API pública de CoinGecko buscada por el navegador del
    visitante al abrir y cada 2 minutos. Ventanas 4/8/16/24h: fotos
-   del ranking trending guardadas cada 30 min en datos/historico.json
+   del ranking trending guardadas cada 5 min en datos/historico.json
    por GitHub Actions. Sin claves, sin servidor, sin coste. */
 
 const URL_MERCADOS = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd" +
   "&order=market_cap_desc&per_page=15&page=1&sparkline=true" +
   "&price_change_percentage=1h,24h,7d,30d";
 const INTERVALO_SEGUNDOS = 120;
+const URL_TRENDING = "https://api.coingecko.com/api/v3/search/trending";
 
 const MEMECOINS = ["dogecoin","shiba-inu","pepe","dogwifcoin","bonk","floki","popcat","brett","mog-coin","turbo","neiro","goatseus-maximus","fartcoin","pudgy-penguins","official-trump","melania-meme"];
 const MINABLES = {bitcoin:1, litecoin:1, dogecoin:1, "ethereum-classic":1, kaspa:1, monero:1, ravencoin:1, zcash:1, dash:1, "bitcoin-cash":1};
@@ -150,20 +151,22 @@ function rankingVentana(historial, horas, ahora) {
   return {ranking: ordenado.slice(0, 15), fotos: fotos.length};
 }
 
-function dibujarVentanas(historial) {
+function dibujarVentanas(historial, fotoProvisional = false) {
   const ahora = Date.now() / 1000;
   const inicio = historial.length ? historial[0].ts : ahora;
   const ventanas = {};
   for (const horas of [4, 8, 16, 24]) {
     const r = rankingVentana(historial, horas, ahora);
     ventanas[horas] = {...r,
-      completa: (ahora - inicio) >= horas * 3600 - 1800};
+      completa: (ahora - inicio) >= horas * 3600 - 600};
   }
   document.getElementById("historico-info").textContent = historial.length
     ? `Historial compartido desde ${new Date(inicio * 1000).toLocaleString("es-ES")} · ` +
-      `${historial.length} foto(s), 1 cada 30 minutos automática. ` +
+      `${historial.length} foto(s), 1 cada 5 minutos automática` +
+      (fotoProvisional ? `, incluyendo la foto actual provisional de tu navegador (no se guarda para otros visitantes)` : ``) +
+      `. El botón Actualizar busca el trending fresco y recalcula las ventanas al momento. ` +
       `Ventana marcada «acumulando historial» aún no cubre todo el periodo — su ranking es provisional.`
-    : "Historial aún vacío: la primera foto automática llega en menos de 30 minutos.";
+    : "Historial aún vacío: la primera foto automática llega en menos de 5 minutos.";
   const posicionEn = {};
   for (const horas of [4, 8, 16, 24]) {
     posicionEn[horas] = {};
@@ -206,7 +209,7 @@ function dibujarVentanas(historial) {
 let hayDatos = false;
 let segundosRestantes = INTERVALO_SEGUNDOS;
 
-async function cargar() {
+async function cargar(manual = false) {
   const btn = document.getElementById("btn-actualizar");
   btn.disabled = true;
   try {
@@ -250,7 +253,34 @@ async function cargar() {
   // Historial compartido (cache-busting por minuto para ver fotos nuevas).
   try {
     const resp = await fetch("datos/historico.json?t=" + Math.floor(Date.now() / 60000));
-    if (resp.ok) dibujarVentanas(await resp.json());
+    if (resp.ok) {
+      let historial = await resp.json();
+      let provisional = false;
+      if (manual) {
+        // Botón Actualizar: trending fresco ya, sin esperar la próxima
+        // foto automática. La foto actual entra en la cuenta solo en
+        // este navegador (provisional, no se guarda para otros).
+        try {
+          const rt = await fetch(URL_TRENDING);
+          if (rt.ok) {
+            const monedas = ((await rt.json()).coins || [])
+              .map(e => e.item).filter(m => m && m.id)
+              .map(m => ({id: m.id, nombre: m.name || m.id,
+                simbolo: (m.symbol || "").toUpperCase(), thumb: m.thumb,
+                rank: m.market_cap_rank,
+                precio: (m.data || {}).price ?? null,
+                var24: ((m.data || {}).price_change_percentage_24h || {}).usd ?? null}));
+            const ahora = Date.now() / 1000;
+            const ultima = historial.length ? historial[historial.length - 1].ts : 0;
+            if (monedas.length && ahora - ultima >= 120) {
+              historial = [...historial, {ts: ahora, monedas}];
+              provisional = true;
+            }
+          }
+        } catch (e) { /* sin trending fresco: ventanas con el historial guardado */ }
+      }
+      dibujarVentanas(historial, provisional);
+    }
   } catch (e) { /* se reintenta en el próximo ciclo */ }
 }
 
@@ -263,5 +293,5 @@ setInterval(() => {
     `· se actualiza solo en ${mm}:${ss}`;
 }, 1000);
 
-document.getElementById("btn-actualizar").addEventListener("click", cargar);
+document.getElementById("btn-actualizar").addEventListener("click", () => cargar(true));
 cargar();

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Guarda una foto (snapshot) del ranking trending de CoinGecko.
 
-Lo ejecuta GitHub Actions cada 30 minutos. Mantiene 48 h de historial
+Lo ejecuta GitHub Actions cada 5 minutos. Mantiene 48 h de historial
 en datos/historico.json. Si la API falla o limita, no escribe nada:
 nunca inventa datos.
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 ARCHIVO = RAIZ / "datos" / "historico.json"
 RETENCION_SEGUNDOS = 48 * 3600
-INTERVALO_MINIMO = 25 * 60  # evita duplicados si Actions se adelanta
+INTERVALO_MINIMO = 4 * 60  # evita duplicados si Actions se adelanta
 URL_TRENDING = "https://api.coingecko.com/api/v3/search/trending"
 
 

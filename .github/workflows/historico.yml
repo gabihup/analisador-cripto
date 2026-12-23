@@ -1,8 +1,8 @@
-name: Historial trending (cada 30 min)
+name: Historial trending (cada 5 min)
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
